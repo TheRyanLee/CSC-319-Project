@@ -56,71 +56,177 @@ fetch("menu.json")
     })
     .catch(error => console.error("Error loading menu:", error));
 
-// This is so a user can submit a review and is required for one menu item but not all 3 times.
+// SUPABASE CONFIGURATION
+const SUPABASE_URL = 'https://cdizuimwzwjuysjvotbx.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_JRVHTqkNkVBvTscLeZvO8w_o1iWECXS';
+
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+
+// THIS IS FOR THE REVIEW FORM SUBMISSION AND INSERTING INTO SUPABASE DATABASE
 const reviewForm = document.getElementById("review-form");
 if (reviewForm) {
-    reviewForm.addEventListener("submit", function (event) {
+    reviewForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
         const breakfast = document.getElementById("breakfast").value;
         const lunch = document.getElementById("lunch").value;
         const dinner = document.getElementById("dinner").value;
+
         if (!breakfast && !lunch && !dinner) {
-            event.preventDefault();
             alert("Please select at least one favorite menu item to review.");
+            return;
+        }
+
+        const fullName = document.getElementById("full-name").value;
+        const email = document.getElementById("email").value;
+        const phone = document.getElementById("phone").value;
+        const frequentSelected = document.querySelector('input[name="frequent"]:checked');
+        const frequent = frequentSelected ? frequentSelected.value : '';
+
+        const { error } = await supabaseClient
+            .from('reviews')
+            .insert([
+                { 
+                    fullName: fullName, 
+                    email: email, 
+                    phone: phone, 
+                    breakfast: breakfast || null, 
+                    lunch: lunch || null, 
+                    dinner: dinner || null, 
+                    frequent: frequent 
+                }
+            ]);
+
+        if (error) {
+            console.error('Error submitting review:', error);
+            alert('There was an error submitting your review. Please try again.');
+        } else {
+            alert('Thank you! Your review has been successfully submitted.');
+            reviewForm.reset();
         }
     });
 }
 
-// This is for the menu.html page to submit a request for a new menu item and display it on the page.
+
+const reviewsList = document.getElementById("reviews-list");
+if (reviewsList) {
+    async function loadReviews() {
+        const { data: reviews, error } = await supabaseClient
+            .from('reviews')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+        if (error) {
+            console.error('Error fetching reviews:', error);
+            reviewsList.innerHTML = '<li>Error loading reviews from database.</li>';
+            return;
+        }
+
+        reviewsList.innerHTML = '';
+        if (reviews.length === 0) {
+            reviewsList.innerHTML = '<li>No reviews submitted yet.</li>';
+            return;
+        }
+
+        reviews.forEach(review => {
+            const li = document.createElement("li");
+            li.classList.add("mb-3", "border-bottom", "pb-2");
+            li.innerHTML = `
+                <strong>${review.fullName}</strong> (${review.email})<br>
+                <em>Frequency:</em> ${review.frequent}<br>
+                <strong>Favorites:</strong> 
+                Breakfast: ${review.breakfast || 'None'}, 
+                Lunch: ${review.lunch || 'None'}, 
+                Dinner: ${review.dinner || 'None'}
+            `;
+            reviewsList.appendChild(li);
+        });
+    }
+
+    loadReviews();
+}
+
+// THIS IS FOR THE MENU REQUEST FORM SUBMISSION AND INSERTING INTO SUPABASE DATABASE
 const menuRequestForm = document.getElementById("menuRequestForm");
 const requestInput = document.getElementById("request");
-const requestList = document.getElementById("requestList");
 const requestFeedback = document.getElementById("requestFeedback");
+const requestList = document.getElementById("requestList");
 const requestCount = document.getElementById("requestCount");
 
 if (menuRequestForm) {
-    menuRequestForm.addEventListener("submit", (event) => {
+    menuRequestForm.addEventListener("submit", async (event) => {
         event.preventDefault();
         const requestedItem = requestInput.value.trim();
 
         if (!requestedItem) {
-            requestFeedback.textContent = "Please enter a menu item to request.";
-            requestFeedback.className = "error";
+            if (requestFeedback) {
+                requestFeedback.textContent = "Please enter a menu item to request.";
+                requestFeedback.className = "error";
+            }
             return;
         }
+        const { error } = await supabaseClient
+            .from('menu_requests')
+            .insert([{ request: requestedItem }]);
 
-        requestFeedback.innerHTML = `Thank you for your request: <strong>${requestedItem}</strong>. We will consider adding it to our menu!`;
-        requestFeedback.className = "success";
-
-        const li = document.createElement("li");
-        li.textContent = requestedItem + " ";
-
-        const removeButton = document.createElement("button");
-        removeButton.type = "button";
-        removeButton.textContent = "Remove";
-        removeButton.classList.add("remove");
-
-        li.appendChild(removeButton);
-        requestList.appendChild(li);
-
-        requestCount.textContent = requestList.children.length;
-
-        requestInput.value = "";
+        if (error) {
+            console.error('Error submitting request:', error);
+            if (requestFeedback) {
+                requestFeedback.textContent = "Error submitting request. Please try again.";
+                requestFeedback.className = "error";
+            }
+        } else {
+            if (requestFeedback) {
+                requestFeedback.innerHTML = `Thank you for your request: <strong>${requestedItem}</strong>. We will consider adding it to our menu!`;
+                requestFeedback.className = "success";
+            }
+            requestInput.value = "";
+            
+            if (typeof loadRequestsFromDB === 'function') {
+                loadRequestsFromDB();
+            }
+        }
     });
+}
 
-    requestList.addEventListener("click", (event) => {
-        const button = event.target.closest("button.remove");
-        if (!button || !requestList.contains(button)) return;
-        button.closest("li").remove();
-        requestCount.textContent = requestList.children.length;
-    });
+async function loadRequestsFromDB() {
+    const { data: requests, error } = await supabaseClient
+        .from('menu_requests')
+        .select('*')
+        .order('created_at', { ascending: false });
 
-    const ClearAllBtn = document.getElementById("clearAllBtn");
-    if (ClearAllBtn) {
-        clearAllBtn.addEventListener("click", () => {
-            requestList.replaceChildren();
-            requestCount.textContent = "0";
-            requestFeedback.textContent = "All requests have been cleared.";
-            requestFeedback.className = "";
+    if (error) {
+        console.error('Error fetching requests:', error);
+        return;
+    }
+
+    if (requestList) {
+        requestList.innerHTML = '';
+        requests.forEach(item => {
+            const li = document.createElement("li");
+            li.textContent = item.request;
+            requestList.appendChild(li);
+        });
+        if (requestCount) {
+            requestCount.textContent = requests.length;
+        }
+    }
+
+    const employeeRequestsList = document.getElementById("requests-list");
+    if (employeeRequestsList) {
+        employeeRequestsList.innerHTML = '';
+        if (requests.length === 0) {
+            employeeRequestsList.innerHTML = '<li>No menu requests submitted yet.</li>';
+            return;
+        }
+        requests.forEach(item => {
+            const li = document.createElement("li");
+            li.classList.add("mb-2", "border-bottom", "pb-1");
+            li.textContent = item.request;
+            employeeRequestsList.appendChild(li);
         });
     }
 }
+
+loadRequestsFromDB();

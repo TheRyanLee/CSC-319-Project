@@ -3,10 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign In</title>
+    <title>Employee Portal</title>
     <link rel="stylesheet"
     href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/script.js" defer></script>
 </head>
 <body>
@@ -34,11 +35,13 @@
         <div class="employee-grid">
             <section class="card requests">
                 <h2>New Menu Requests</h2>
-                <p>Below will be new menu requests</p>
+                <p>Below are the new menu requests:</p>
+                <ul id="requests-list"></ul>
             </section>
             <section class="card reviews">
                 <h2>Current Ratings</h2>
-                <p>Below will be the current menu ratings</p>
+                <p>Below are the current menu ratings:</p>
+                <ul id="reviews-list"></ul>
             </section>
         </div>
         
